@@ -1,4 +1,5 @@
 import os
+import re
 import io
 import json
 import tempfile
@@ -524,7 +525,10 @@ class TelegramSendVideo:
                 "caption": ("STRING", {"default": "", "multiline": True}),
                 "send_as_video": ("BOOLEAN", {"default": True}),
                 "send_as_document": ("BOOLEAN", {"default": False}),
-            }
+            },
+            "optional": {
+                "file_name": ("STRING", {"default": "", "multiline": False}),
+            },
         }
 
     RETURN_TYPES = ()
@@ -533,11 +537,15 @@ class TelegramSendVideo:
     OUTPUT_NODE = True
     CATEGORY = "utils/telegram"
 
-    def send_video(self, video, caption="", send_as_video=True, send_as_document=False):
+    def send_video(self, video, caption="", send_as_video=True, send_as_document=False, file_name=""):
         if not send_as_video and not send_as_document:
             return ()
 
         video_path, is_temp = _resolve_video_to_path(video)
+        upload_name = os.path.basename(video_path)
+        clean_name = re.sub(r'[\\/:*?"<>|\r\n]+', "_", (file_name or "").strip())
+        if clean_name:
+            upload_name = clean_name if clean_name.lower().endswith(".mp4") else clean_name + ".mp4"
 
         try:
             if send_as_video:
@@ -548,17 +556,18 @@ class TelegramSendVideo:
                     _post_telegram(
                         "sendVideo",
                         data=data,
-                        files={"video": (os.path.basename(video_path), f, "video/mp4")},
+                        files={"video": (upload_name, f, "video/mp4")},
                         timeout=600,
                     )
 
             if send_as_document:
                 data = {"caption": caption} if caption else {}
+                data["disable_content_type_detection"] = "true"
                 with open(video_path, "rb") as f:
                     _post_telegram(
                         "sendDocument",
                         data=data,
-                        files={"document": (os.path.basename(video_path), f, "video/mp4")},
+                        files={"document": (upload_name, f, "application/octet-stream")},
                         timeout=600,
                     )
         finally:
