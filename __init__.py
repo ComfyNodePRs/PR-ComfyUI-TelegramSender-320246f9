@@ -735,6 +735,55 @@ class TelegramSendVideoAlbum:
         return ()
 
 
+
+# ======================================================================
+# НОДА: ОТПРАВКА ТЕКСТА КАК .TXT ФАЙЛА (полный промпт без лимита 1024)
+# ======================================================================
+
+class TelegramSendText:
+    """
+    Отправляет любой текст (STRING) в Telegram как .txt-документ (sendDocument).
+    Полный промпт/лог приходит файлом без обрезки по лимиту подписи 1024 символа.
+    """
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "text": ("STRING", {"default": "", "forceInput": True}),
+            },
+            "optional": {
+                "file_name": ("STRING", {"default": "prompt", "multiline": False}),
+                "caption": ("STRING", {"default": "", "multiline": True}),
+            },
+        }
+
+    RETURN_TYPES = ()
+    RETURN_NAMES = ()
+    FUNCTION = "send_text"
+    OUTPUT_NODE = True
+    CATEGORY = "utils/telegram"
+
+    def send_text(self, text, file_name="prompt", caption=""):
+        content = (text or "").encode("utf-8")
+        if not content:
+            return ()
+
+        clean_name = re.sub(r'[\\/:*?"<>|\r\n]+', "_", (file_name or "prompt").strip()) or "prompt"
+        upload_name = clean_name if clean_name.lower().endswith(".txt") else clean_name + ".txt"
+
+        data = {"disable_content_type_detection": "true"}
+        if caption:
+            data["caption"] = caption[:1024]
+
+        _post_telegram(
+            "sendDocument",
+            data=data,
+            files={"document": (upload_name, content, "text/plain; charset=utf-8")},
+            timeout=120,
+        )
+        return ()
+
 # ======================================================================
 # РЕГИСТРАЦИЯ НОД ДЛЯ COMFYUI
 # ======================================================================
@@ -746,6 +795,7 @@ NODE_CLASS_MAPPINGS = {
     "TelegramSendVideo": TelegramSendVideo,
     "TelegramSendImageAlbum": TelegramSendImageAlbum,
     "TelegramSendVideoAlbum": TelegramSendVideoAlbum,
+    "TelegramSendText": TelegramSendText,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -753,6 +803,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "TelegramSendVideo": "Telegram: Send Video",
     "TelegramSendImageAlbum": "Telegram: Send Image Album",
     "TelegramSendVideoAlbum": "Telegram: Send Video Album",
+    "TelegramSendText": "Telegram: Send Text (.txt)",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
