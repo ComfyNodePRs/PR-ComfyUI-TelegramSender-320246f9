@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-telegramsender-file"
 description = "Send ComfyUI images and videos to Telegram. Fork of smbdsbrain/ComfyUI-TelegramSender: videos as real files (document) with a custom file name."
-version = "1.0.0"
+version = "1.0.1"
 license = { file = "LICENSE" }
 dependencies = ["requests", "imageio", "imageio-ffmpeg"]
 
