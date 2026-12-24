@@ -784,6 +784,73 @@ class TelegramSendText:
         )
         return ()
 
+
+# ======================================================================
+# НОДА: ПРОПУСТИТЬ ВИДЕО ЕСЛИ ПРОМПТ ПУСТОЙ + ОТПРАВИТЬ ОШИБКУ В TG
+# ======================================================================
+
+class TelegramAbortIfEmptyPrompt:
+    """
+    Проверяет итоговый промпт перед генерацией видео.
+    Если промпт пустой (или короче min_length после 3 попыток Gemma):
+    - отправляет в Telegram .txt-файл с темой/карточкой и подписью об ошибке;
+    - возвращает ExecutionBlocker(None), чтобы генерация видео полностью пропустилась.
+    Если промпт нормальный — пропускает его дальше без изменений.
+    """
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "prompt": ("STRING", {"default": "", "forceInput": True}),
+                "min_length": ("INT", {"default": 30, "min": 1, "max": 500}),
+            },
+            "optional": {
+                "file_name": ("STRING", {"default": "prompt", "multiline": False}),
+                "theme": ("STRING", {"default": "", "multiline": True}),
+                "card": ("STRING", {"default": "", "multiline": True}),
+            },
+        }
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("prompt",)
+    FUNCTION = "check_prompt"
+    CATEGORY = "utils/telegram"
+
+    def check_prompt(self, prompt, min_length=30, file_name="prompt", theme="", card=""):
+        text = (prompt or "").strip()
+        if len(text) >= int(min_length):
+            return (text,)
+
+        clean_name = re.sub(r'[\\/:*?"<>|\r\n]+', "_", (file_name or "prompt").strip()) or "prompt"
+        upload_name = f"{clean_name}_error.txt"
+        body = (
+            f"FILE: {clean_name}\n"
+            f"STATUS: ERROR — не удалось сделать промпт (пусто после 3 попыток)\n"
+            f"THEME: {theme}\n"
+            f"CARD: {card}\n"
+            f"RAW_PROMPT_LEN: {len(text)}\n"
+        ).encode("utf-8")
+
+        try:
+            _post_telegram(
+                "sendDocument",
+                data={
+                    "disable_content_type_detection": "true",
+                    "caption": f"Ошибка: не удалось сделать промпт ({clean_name})",
+                },
+                files={"document": (upload_name, body, "text/plain; charset=utf-8")},
+                timeout=120,
+            )
+        except Exception:
+            pass
+
+        try:
+            from comfy_execution.graph import ExecutionBlocker
+            return (ExecutionBlocker(None),)
+        except Exception:
+            raise RuntimeError(f"Ошибка: не удалось сделать промпт для {clean_name}")
+
 # ======================================================================
 # РЕГИСТРАЦИЯ НОД ДЛЯ COMFYUI
 # ======================================================================
@@ -796,6 +863,7 @@ NODE_CLASS_MAPPINGS = {
     "TelegramSendImageAlbum": TelegramSendImageAlbum,
     "TelegramSendVideoAlbum": TelegramSendVideoAlbum,
     "TelegramSendText": TelegramSendText,
+    "TelegramAbortIfEmptyPrompt": TelegramAbortIfEmptyPrompt,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -804,6 +872,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "TelegramSendImageAlbum": "Telegram: Send Image Album",
     "TelegramSendVideoAlbum": "Telegram: Send Video Album",
     "TelegramSendText": "Telegram: Send Text (.txt)",
+    "TelegramAbortIfEmptyPrompt": "Telegram: Abort If Empty Prompt",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
