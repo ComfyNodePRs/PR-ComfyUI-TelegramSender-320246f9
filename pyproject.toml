@@ -1,0 +1,14 @@
+[project]
+name = "comfyui-telegramsender-file"
+description = "Send ComfyUI images and videos to Telegram. Fork of smbdsbrain/ComfyUI-TelegramSender: videos as real files (document) with a custom file name."
+version = "1.0.0"
+license = { file = "LICENSE" }
+dependencies = ["requests", "imageio", "imageio-ffmpeg"]
+
+[project.urls]
+Repository = "https://github.com/xxDMN1337xx/ComfyUI-TelegramSender"
+
+[tool.comfy]
+PublisherId = "xxdmn1337xx"
+DisplayName = "ComfyUI-TelegramSender (file)"
+Icon = ""
