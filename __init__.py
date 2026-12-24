@@ -528,6 +528,7 @@ class TelegramSendVideo:
             },
             "optional": {
                 "file_name": ("STRING", {"default": "", "multiline": False}),
+                "text": ("STRING", {"default": "", "forceInput": True}),
             },
         }
 
@@ -537,7 +538,7 @@ class TelegramSendVideo:
     OUTPUT_NODE = True
     CATEGORY = "utils/telegram"
 
-    def send_video(self, video, caption="", send_as_video=True, send_as_document=False, file_name=""):
+    def send_video(self, video, caption="", send_as_video=True, send_as_document=False, file_name="", text=""):
         if not send_as_video and not send_as_document:
             return ()
 
@@ -546,12 +547,15 @@ class TelegramSendVideo:
         clean_name = re.sub(r'[\\/:*?"<>|\r\n]+', "_", (file_name or "").strip())
         if clean_name:
             upload_name = clean_name if clean_name.lower().endswith(".mp4") else clean_name + ".mp4"
+        base_stem = os.path.splitext(upload_name)[0] or "prompt"
+        text_name = f"{base_stem}.txt"
+        text_bytes = (text or "").encode("utf-8")
 
         try:
             if send_as_video:
                 data = {"supports_streaming": True}
                 if caption:
-                    data["caption"] = caption
+                    data["caption"] = caption[:1024]
                 with open(video_path, "rb") as f:
                     _post_telegram(
                         "sendVideo",
@@ -561,15 +565,53 @@ class TelegramSendVideo:
                     )
 
             if send_as_document:
-                data = {"caption": caption} if caption else {}
-                data["disable_content_type_detection"] = "true"
-                with open(video_path, "rb") as f:
-                    _post_telegram(
-                        "sendDocument",
-                        data=data,
-                        files={"document": (upload_name, f, "application/octet-stream")},
-                        timeout=600,
-                    )
+                if text_bytes:
+                    import json as _json
+                    txt_item = {
+                        "type": "document",
+                        "media": "attach://text_doc",
+                        "disable_content_type_detection": True,
+                    }
+                    if caption:
+                        txt_item["caption"] = caption[:1024]
+                    media = [
+                        {
+                            "type": "document",
+                            "media": "attach://video_doc",
+                            "disable_content_type_detection": True,
+                        },
+                        txt_item,
+                    ]
+                    with open(video_path, "rb") as f:
+                        _post_telegram(
+                            "sendMediaGroup",
+                            data={"media": _json.dumps(media, ensure_ascii=False)},
+                            files={
+                                "video_doc": (upload_name, f, "application/octet-stream"),
+                                "text_doc": (text_name, text_bytes, "text/plain; charset=utf-8"),
+                            },
+                            timeout=600,
+                        )
+                else:
+                    data = {"caption": caption[:1024]} if caption else {}
+                    data["disable_content_type_detection"] = "true"
+                    with open(video_path, "rb") as f:
+                        _post_telegram(
+                            "sendDocument",
+                            data=data,
+                            files={"document": (upload_name, f, "application/octet-stream")},
+                            timeout=600,
+                        )
+            elif text_bytes:
+                data = {"disable_content_type_detection": "true"}
+                if caption:
+                    data["caption"] = caption[:1024]
+                _post_telegram(
+                    "sendDocument",
+                    data=data,
+                    files={"document": (text_name, text_bytes, "text/plain; charset=utf-8")},
+                    timeout=120,
+                )
         finally:
             if is_temp:
                 try:
